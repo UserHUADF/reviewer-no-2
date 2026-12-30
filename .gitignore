@@ -1,0 +1,8 @@
+.qa/
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+*.dat
+*.latents
+.env*

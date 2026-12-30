@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.webp binary
+*.woff binary
+*.wav binary
+*.jpg binary
+*.png binary
+dist/*.html linguist-generated=true
+assets/portraits.js linguist-generated=true
