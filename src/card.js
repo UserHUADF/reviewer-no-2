@@ -25,9 +25,9 @@
   // 只绘制游戏生成的结局评语和计数。玩家输入的批注不进入图片。
   async function draw(state) {
     const art = new Image();
-    art.src = root.ReviewerPortraits;
-    await Promise.all([art.decode(), document.fonts.ready]);
     const ending = E.endings[state.ending];
+    art.src = ending.art < 8 ? root.ReviewerPortraits : root.ReviewerMoods;
+    await Promise.all([art.decode(), document.fonts.ready]);
     const canvas = document.createElement('canvas');
     canvas.width = 1080;
     canvas.height = 1440;
@@ -51,7 +51,9 @@
     text('VOL. 02   /   NO. ' + pad(state.issue),1002,106,29,dim,'monospace',700,'right');
     rule(78,147,924,4);
     rule(78,157,924,1);
-    const [x,y,size] = V.frames[ending.art];
+    const cell = ending.art - 5;
+    const [x,y,size] = ending.art < 8 ? V.frames[ending.art] :
+      [cell % 3 * 418, Math.floor(cell / 3) * 418, 418];
     c.save();
     c.globalCompositeOperation = 'multiply';
     c.imageSmoothingQuality = 'high';
@@ -59,7 +61,7 @@
     c.restore();
     rule(269,693,90,2,red);
     rule(721,693,90,2,red);
-    text('ENDING ' + pad(ending.art + 1) + ' / 08',540,703,30,red,'monospace',700);
+    text('ENDING ' + pad(ending.art + 1) + ' / ' + pad(Object.keys(E.endings).length),540,703,30,red,'monospace',700);
     text(ending.title,540,805,76);
     const story = V.resultText(state);
     const sizeBody = 34;
@@ -70,10 +72,10 @@
     lines.forEach((line,i) => text(line,540,first+56*i,sizeBody,ink,sans,500));
     rule(78,1062,924,2);
     Object.entries(E.STATS).forEach(([key,label],i) => {
-      const center = 232 + 308*i;
-      if (i > 0) rule(center-154,1095,2,97,'#b7aa90');
+      const center = 193.5 + 231*i;
+      if (i > 0) rule(center-115.5,1095,2,97,'#b7aa90');
       text(label,center,1123,29,dim,sans,600);
-      text(state.stats[key],center,1195,60,[ '#315571',red,'#91511b' ][i],'Georgia, serif',700);
+      text(state.stats[key],center,1195,60,[ '#315571',red,'#27614f','#91511b' ][i],'Georgia, serif',700);
     });
     rule(78,1237,924,2);
     text('审稿人',78,1341,55,ink,serif,900,'left');

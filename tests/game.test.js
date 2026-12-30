@@ -7,6 +7,8 @@ const S = require('../src/storage.js');
 const { tour, submit, routes } = require('./driver.cjs');
 const next = { type: 'next' }, read = { type: 'read' }, rest = { type: 'rest' };
 
+const opening = [next, { type:'choose', event:'kitten', option:'poster' }, next];
+
 test('稿库与抽稿：每期 6 篇互异，含四类稿件，前三期覆盖每篇论文', () => {
   assert.equal(papers.length, 16);
   assert.equal(new Set(papers.map(p => p.code)).size, papers.length);
@@ -32,7 +34,7 @@ test('首轮重算与原文录用篇数相符', () => {
   assert.equal((10 * 0.9 + 30 * 0.1) / 40, 0.3);
 });
 
-test('每个结局都能从默认开局由正常操作达到且中途可续', () => {
+test('每个结局都能从相应期开局由正常操作达到且中途可续', () => {
   assert.deepEqual(Object.keys(E.endings).sort(), Object.keys(routes).sort());
   for (const [id, route] of Object.entries(routes)) {
     const { actions, state } = tour(route);
@@ -40,10 +42,10 @@ test('每个结局都能从默认开局由正常操作达到且中途可续', ()
     assert.ok(actions.length <= E.MAX_ACTIONS);
     for (let j = 0; j <= actions.length; j++) {
       const history = actions.slice(0,j);
-      const raw = { ...S.defaults(), started:true, cover:false, actions:history };
+      const raw = { ...S.defaults(), issue:route.issue || 1, started:true, cover:false, actions:history };
       const restored = S.clean(JSON.parse(JSON.stringify(raw)));
       assert.deepEqual(restored.actions, history);
-      assert.deepEqual(E.play(1, [...restored.actions, ...actions.slice(j)]), state);
+      assert.deepEqual(E.play(restored.issue, [...restored.actions, ...actions.slice(j)]), state);
     }
   }
 });
@@ -57,7 +59,7 @@ test('返修隔一篇送回，最后两篇依序清空队列，每篇只返修�
 });
 
 test('同一篇稿件因时限和意见不同，能得到不同的作者回复与终审结果', () => {
-  const reply = (choice, comment) => E.play(1,[submit(choice,comment),next,submit('minor','key'),next]).prior.result;
+  const reply = (choice, comment) => E.play(1,[submit(choice,comment),...opening,submit('minor','key'),next]).prior.result;
   const ok = reply('major','key');
   assert.equal(ok.fixed, true);
   assert.match(ok.replies[0].reply, /90%/);
@@ -84,7 +86,7 @@ test('只有读过两份附件且救回稿件并有足够声誉时，出现特�
   }
 });
 
-test('附件只计费一次，休息只准一次，预估成本与实际工作量一致', () => {
+test('附件只计费一次，无茶歇券只准休息一次，预估成本与实际工作量一致', () => {
   const both = submit('major','key','detail');
   const s = E.play(1,[read,both]);
   assert.equal(s.stats.work,E.READ_COST + E.cost(E.play(),both));
@@ -94,10 +96,10 @@ test('附件只计费一次，休息只准一次，预估成本与实际工作�
   assert.equal(paused.stats.work,0);
   assert.equal(paused.stats.rep,52);
   assert.equal(paused.stats.heart,68);
-  assert.throws(() => E.play(1,[read,rest,both,next,rest]));
-  assert.equal(tour({ ...routes.tired, restAt:75 }).state.ending, 'tired');
+  assert.throws(() => E.play(1,[read,rest,both,...opening,rest]));
+  assert.equal(tour({ ...routes.tired, restAt:75 }).state.ending, 'loop');
   const all = tour({ style:'major', countRead:3, restAt:75 }).state;
-  assert.equal(all.stats.work,92);
+  assert.equal(all.stats.work,76);
   assert.equal(all.ending,'loop');
 });
 
@@ -120,12 +122,12 @@ test('拒绝越权步骤、超长批注和无效草稿', () => {
   }
   assert.throws(()=>E.play(0));
   assert.throws(()=>E.play(1,[submit('minor','key'),submit('accept','key')]));
-  assert.throws(()=>E.play(1,[submit('minor','key'),next,submit('accept','key'),next,submit('major','fixed')]));
+  assert.throws(()=>E.play(1,[submit('minor','key'),...opening,submit('accept','key'),next,submit('major','fixed')]));
   assert.throws(()=>E.play(1,[...tour().actions,next]));
 });
 
 test('本地存档容错，不信任存储的分数、未知 ID 和损坏的历史尾部', () => {
-  const actions=[read,submit('accept','key'),next];
+  const actions=[read,submit('accept','key'),...opening];
   const raw={...S.defaults(), started:true, stats:{rep:100}, actions:[...actions,null,read],
     draft:{ decision:'major',comments:['key'],note:'草稿' },unlocked:['yes','bogus','yes',null]};
   const clean=S.clean(raw);

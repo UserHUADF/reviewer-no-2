@@ -3,12 +3,25 @@
 
   const commonJS = typeof module !== 'undefined' && module.exports;
   const { papers, byId, mentor } = commonJS ? require('./papers.js') : root.ReviewerPapers;
+  const Events = commonJS ? require('./encounters.js') : root.ReviewerEvents;
   const COUNT = 6;
   const NOTE_LIMIT = 100;
-  const MAX_ACTIONS = 40;
+  const MAX_ACTIONS = 48;
   const READ_COST = 6;
-  const BREAK = { rep: -3, heart: 3, work: -28 };
-  const STATS = { rep: '学术声誉', heart: '良心值', work: '工作量' };
+  const breaks = {
+    coffee: { label: '喝杯咖啡', art: 7, delta: { rep: -3, heart: 3, work: -28, mood: 8 },
+      quote: '杯底的咖啡渍很像一张饼图。你决定暂时不分析它。' },
+    nap: { label: '趴着眯一会儿', art: 8, delta: { work: -14, mood: 24 },
+      quote: '梦里没有截止日期。醒来时，左脸印着一行参考文献。' }
+  };
+  const STATS = { rep: '学术声誉', heart: '良心值', mood: '心情', work: '工作量' };
+  const INITIAL = { rep: 55, heart: 65, mood: 60, work: 0 };
+  const moods = [
+    { art: 0, title: '低落', text: '盖章额外花 2 点工作量。小睡一下或挑件开心的事做吧。' },
+    { art: 1, title: '平静', text: '查附件花 6 点工作量，写第二条意见多花 2 点。' },
+    { art: 2, title: '舒畅', text: '查附件只花 4 点工作量，写第二条意见不再多花力气。' }
+  ];
+  const moodFor = n => moods[n < 35 ? 0 : n >= 75 ? 2 : 1];
   const decisions = {
     reject: { label: '拒稿', icon: 'cross', cost: 4, tip: '证据基础缺失，需要重新做研究。' },
     major: { label: '大修', icon: 'redo', cost: 12, tip: '现有材料能救，但要重算或改结论。' },
@@ -32,7 +45,15 @@
       text: '你把咖啡倒进了印泥，给自己的额头盖了一个大修。编辑部收走了红笔，批准你先把睡眠补到可以送审的程度。' },
     home: { art: 6, title: '准点下班', hint: '完成本期，保持各种决定相对均衡，暂时没拿到金牌。',
       text: '你准时合上电脑，听见走廊有人说“这位二号还挺像个活人”。你决定把它写进下次职称评审的个人评价里。' },
-    mentor: { art: 7, title: '导师，您也有今天', hint: '声誉达到 80，调阅至少 2 份附件，成功救回 1 篇返修稿。下班前留意加急信。' }
+    mentor: { art: 7, title: '导师，您也有今天', hint: '声誉达到 80，调阅至少 2 份附件，成功救回 1 篇返修稿。下班前留意加急信。' },
+    kitten: { art: 8, title: '橘工转正', hint: '在有投稿箱的那一期申请留下小橘。收工时良心值至少 70，心情至少 50，暂不接加急稿。',
+      text: '小橘领到了第一份正式工作。你审第一遍，它趴在键盘上让你冷静十分钟，再审一遍。从此每一封信都少了一句气话。' },
+    radio: { art: 9, title: '午夜电台', hint: '在电台值班那一期接下《局部有误》。收工时声誉至少 70，心情至少 50，暂不接加急稿。',
+      text: '“这里是《局部有误》，今晚的来信说，人生收到了一封大修。”你把那封信摊平，打开话筒：“刚好，我也有一封。”' },
+    breeze: { art: 10, title: '骑进晚风里', hint: '以平衡的审稿风格收工，心情至少 90，工作量不超过 55。别接下特别去处或加急稿。',
+      text: '你骑着车追上了最后一截晚霞。车筐里的纸在风里翻页，你第一次没有伸手去按住它们。今天改得够多了。' },
+    thunder: { art: 11, title: '红笔熄火', hint: '收工时心情不超过 20。别过劳，也别让自引、录用、退稿或返修次数触发其他结局。',
+      text: '你打下“请作者重新考虑”，停了一会儿，把收件人改成自己。第二天，编辑看到你给自己批了一张假条，期限写着“直到不再想摔笔”。' }
   };
   const mentorReplies = {
     recuse: ['编辑部另请了审稿人。', '你如实说明关系，把稿件还给了编辑。23:47，导师终于发来一句新话：“这么晚了，明天再说吧。”'],
@@ -72,18 +93,26 @@
     const deck = deckFor(issue);
     return {
       issue, deck, seen: 0, phase: 'review', id: deck[0],
-      stats: { rep: 55, heart: 65, work: 0 }, opened: [], rested: false,
+      stats: { ...INITIAL }, opened: [], rested: false, breakCount: 0,
+      perks: { file: 0, proof: 0, pause: 0 }, events: [], event: null,
+      route: '', timeline: [], legacy: false,
       queue: [], prior: null, reports: [], repaired: 0, ending: null
     };
   }
 
-  function update(state, changes) {
+  function previewDelta(state, changes) {
     const delta = {};
     for (const key of Object.keys(STATS)) {
       const before = state.stats[key];
-      state.stats[key] = Math.max(0, Math.min(100, before + (changes[key] || 0)));
-      delta[key] = state.stats[key] - before;
+      const shift = state.legacy && key === 'mood' ? 0 : changes[key] || 0;
+      delta[key] = Math.max(0, Math.min(100, before + shift)) - before;
     }
+    return delta;
+  }
+
+  function update(state, changes) {
+    const delta = previewDelta(state, changes);
+    for (const key of Object.keys(STATS)) state.stats[key] += delta[key];
     return delta;
   }
 
@@ -109,12 +138,19 @@
     return [];
   }
 
-  function cost(state, draft) {
-    if (!allowed(state).includes(draft.decision)) return 0;
-    if (state.phase === 'mentor') return 0;
-    const base = state.phase === 'revision' ? 5 : decisions[draft.decision].cost;
-    return base + Math.max(0, draft.comments.length - 1) * 2;
+  function readCost(state) {
+    return state.perks.file ? 0 : state.stats.mood >= 75 ? 4 : READ_COST;
   }
+
+  function fees(state, draft) {
+    if (state.phase === 'mentor' || !allowed(state).includes(draft.decision)) return { total: 0 };
+    const base = state.phase === 'revision' ? 5 : decisions[draft.decision].cost;
+    const extra = draft.comments.length > 1 ? 2 : 0;
+    const emotion = state.stats.mood < 35 ? 2 : state.stats.mood >= 75 ? -extra : 0;
+    const proof = state.perks.proof ? Math.min(4, base + extra + emotion - 1) : 0;
+    return { base, extra, emotion, proof, total: base + extra + emotion - proof };
+  }
+  const cost = (state, draft) => fees(state, draft).total;
 
   function validDraft(state, draft, complete = false) {
     if (!draft || !allowed(state).length || !Array.isArray(draft.comments) ||
@@ -128,11 +164,32 @@
   }
 
   function canRest(state) {
-    return ['review', 'revision'].includes(state.phase) && !state.rested && state.stats.work > 0;
+    return ['review', 'revision'].includes(state.phase) && (!state.rested || state.perks.pause > 0)
+      && (state.stats.work > 0 || state.stats.mood < 55);
   }
 
   function canRead(state) {
     return state.phase === 'review' && !state.opened.includes(state.id);
+  }
+
+  function eventPreview(state, option) {
+    assert(state.phase === 'encounter');
+    const choice = state.event.choices.find(c => c.id === option);
+    assert(choice);
+    const { delta, echo } = Events.reward(state.event, choice);
+    return { ...choice, echo, delta: previewDelta(state, delta) };
+  }
+
+  function choose(state, action) {
+    assert(state.phase === 'encounter' && action.event === state.event.id);
+    const choice = eventPreview(state, action.option);
+    const delta = update(state, choice.delta);
+    if (choice.perk) state.perks[choice.perk]++;
+    if (choice.route) state.route = choice.route;
+    state.events.push({ id: state.event.id, option: choice.id, story: state.event.story,
+      title: state.event.title, label: choice.label, reply: choice.reply, perk: choice.perk,
+      echo: choice.echo, route: choice.route, delta });
+    state.phase = 'outcome';
   }
 
   // 作者只能在大修期限内重做核心分析。原始证据缺失时，返修也无法凭空补出数据。
@@ -166,6 +223,10 @@
     const self = comments.includes('self');
     const rep = [6, 0, -6, -11][distance] + 3 * key + extra - 3 * absurd - self;
     const heart = [2, 0, -3, -6][distance] + 3 * key + 2 * extra - 7 * absurd - 10 * self;
+    const bill = fees(state, command);
+    const busy = state.stats.work + bill.total >= 70;
+    const mood = [2, -3, -7, -10][distance] + (key && !distance ? 1 : 0)
+      + 3 * absurd - 5 * self - 3 * busy;
     const reason = self ? '编辑划掉了强加的自引。'
       : absurd ? '额外要求让作者有点崩溃。'
         : key ? '意见点中了关键。' : '意见涉及细节，还可以更贴近核心证据。';
@@ -175,7 +236,7 @@
     Object.assign(report, {
       title, editor, reason, result, good: distance === 0 && key && !self && !absurd,
       quote: self ? p.comments.self.reply : absurd ? p.comments.absurd.reply : p.voice,
-      delta: update(state, { rep, heart, work: cost(state, command) })
+      bill, busy, delta: update(state, { rep, heart, mood, work: bill.total })
     });
     state.seen++;
     if (changing) state.queue.push({ index: state.reports.length, after: Math.min(COUNT, state.seen + 1) });
@@ -190,6 +251,8 @@
     const wrong = comments.includes(publishable ? 'open' : 'fixed');
     const self = comments.includes('self');
     const rescued = fixed && accept;
+    const bill = fees(state, command);
+    const busy = state.stats.work + bill.total >= 70;
     if (rescued) state.repaired++;
     const verdict = publishable ? '现有证据支持修订稿，可以录用。' : '这次返修仍未解决关键问题，终审应当拒稿。';
     const reason = self ? '临门一脚要求自引，作者记在了心里。' :
@@ -197,12 +260,13 @@
     Object.assign(report, {
       title: correct ? (rescued ? '这轮返修值了' : '终审判断准确') : '再看一眼作者的回信',
       editor: verdict + (publishable ? state.prior.result.summary : byId[report.id].reason),
-      reason, good: correct && !wrong && !self, rescued,
+      reason, good: correct && !wrong && !self, rescued, bill, busy,
       quote: accept ? (publishable ? '已收到录用通知。回复信比原文还长，总算值了。' : '真的可以发吗？我们连自己都有点不放心。')
         : (publishable ? '那上一封信说的“改完就好”是什么意思呢？' : '知道问题在哪儿了，下一次从头好好做。'),
       delta: update(state, {
         rep: (correct ? 4 : -7) + 2 * pointed - 3 * wrong - self,
-        heart: (correct ? 2 : -4) + 2 * rescued - 2 * wrong - 10 * self, work: cost(state, command)
+        heart: (correct ? 2 : -4) + 2 * rescued - 2 * wrong - 10 * self,
+        mood: (correct ? 1 : -6) + 4 * rescued - 3 * wrong - 5 * self - 3 * busy, work: bill.total
       })
     });
   }
@@ -227,10 +291,14 @@
     const x = summaryOf(state);
     if (state.stats.work >= 100) return 'tired';
     if (state.reports.at(-1)?.phase === 'mentor') return 'mentor';
+    if (state.route === 'kitten' && state.stats.heart >= 70 && state.stats.mood >= 50) return 'kitten';
+    if (state.route === 'radio' && state.stats.rep >= 70 && state.stats.mood >= 50) return 'radio';
     if (x.self >= 3) return 'cite';
     if (x.direct >= 4) return 'yes';
     if (x.rejected >= 4) return 'no';
     if (x.changed >= 5) return 'loop';
+    if (state.stats.mood <= 20) return 'thunder';
+    if (state.stats.mood >= 90 && state.stats.work <= 55) return 'breeze';
     if (state.stats.rep >= 80 && state.stats.heart >= 70) return 'gold';
     return 'home';
   }
@@ -244,7 +312,15 @@
 
   function advance(state) {
     state.prior = null;
-    if (state.stats.work === 100) finish(state);
+    state.event = null;
+    const encounter = !state.legacy && Events.next(state);
+    if (encounter) {
+      state.phase = 'encounter';
+      state.event = Events.setup(state, encounter);
+      return;
+    }
+    // 附件和遭遇也可能把工作量推到 100，仍须等盖章才结算过劳。
+    if (state.phase === 'receipt' && state.stats.work === 100) finish(state);
     else if (state.queue[0]?.after <= state.seen) {
       state.prior = state.reports[state.queue.shift().index];
       state.phase = 'revision';
@@ -268,36 +344,53 @@
       const [title, editor] = mentorReplies[decision];
       const honest = decision === 'recuse';
       Object.assign(report, { title, editor, good: honest,
-        delta: update(state, { rep: honest ? 5 : -3, heart: honest ? 6 : -5 }) });
+        delta: update(state, { rep: honest ? 5 : -3, heart: honest ? 6 : -5,
+          mood: honest ? 5 : decision === 'major' ? 8 : -4 }) });
       state.reports.push(report);
       finish(state);
       return;
     }
     if (phase === 'revision') revision(state, command, report);
     else review(state, command, report);
+    if (report.bill.proof) state.perks.proof--;
     state.reports.push(report);
     state.phase = 'receipt';
   }
 
   // 只持久化指令；收据、返修队列和解锁判定全部在本地按同一规则重建。
-  function act(state, action) {
+  function act(state, action, step) {
     assert(action && typeof action === 'object' && !Array.isArray(action));
+    const entry = { type: action.type, id: state.id, step, legacy: state.legacy };
     switch (action.type) {
       case 'read':
         assert(canRead(state));
         state.opened.push(state.id);
-        update(state, { work: READ_COST });
+        entry.delta = update(state, { work: readCost(state) });
+        if (state.perks.file) state.perks.file--;
         break;
-      case 'rest':
+      case 'rest': {
         assert(canRest(state));
-        update(state, BREAK);
+        const kind = action.kind === undefined ? 'coffee' : action.kind;
+        assert((kind === 'coffee' || kind === 'nap') && (!state.legacy || kind === 'coffee'));
+        entry.kind = kind;
+        entry.delta = update(state, breaks[kind].delta);
+        if (state.rested) state.perks.pause--;
         state.rested = true;
+        state.breakCount++;
+        break;
+      }
+      case 'choose':
+        choose(state, action);
+        entry.index = state.events.length - 1;
+        entry.delta = state.events[entry.index].delta;
         break;
       case 'submit':
         submit(state, action);
+        entry.index = state.reports.length - 1;
+        entry.delta = state.reports[entry.index].delta;
         break;
       case 'next':
-        assert(state.phase === 'receipt');
+        assert(state.phase === 'receipt' || state.phase === 'outcome');
         advance(state);
         break;
       case 'open':
@@ -310,19 +403,39 @@
         break;
       default: throw new RangeError('无法识别这条审稿记录');
     }
+    if (entry.delta || action.type === 'open' || action.type === 'leave') {
+      entry.stats = { ...state.stats };
+      state.timeline.push(entry);
+    }
   }
 
-  function play(issue = 1, actions = []) {
+  // 从首版接续时只对已经发生的指令沿用旧规则，绝不在历史中插入新选择。
+  function play(issue = 1, actions = [], legacySteps = 0) {
     assert(Array.isArray(actions) && actions.length <= MAX_ACTIONS);
+    assert(Number.isInteger(legacySteps) && legacySteps >= 0 && legacySteps <= actions.length);
     const state = newState(issue);
-    for (const action of actions) act(state, action);
+    for (const [index, action] of actions.entries()) {
+      state.legacy = index < legacySteps;
+      act(state, action, index);
+    }
+    state.legacy = false;
     return state;
   }
 
+  function rewind(issue, actions, step, legacySteps = 0) {
+    const state = play(issue, actions, legacySteps);
+    assert(state.phase === 'end' && state.timeline.some(e => e.step === step));
+    const target = actions[step];
+    const draft = target.type === 'submit' ? {
+      decision: target.decision, comments: [...target.comments], note: target.note
+    } : { decision: '', comments: [], note: '' };
+    return { actions: actions.slice(0, step), legacySteps: Math.min(step, legacySteps), draft };
+  }
+
   const api = {
-    STATS, COUNT, NOTE_LIMIT, MAX_ACTIONS, READ_COST, BREAK, decisions, endings,
-    deckFor, play, canRead, canRest, options, commentOrder, allowed, cost, validDraft,
-    inviteReady, summaryOf, endingFor
+    STATS, INITIAL, COUNT, NOTE_LIMIT, MAX_ACTIONS, READ_COST, breaks, decisions, endings,
+    deckFor, play, canRead, canRest, options, commentOrder, allowed, cost, validDraft, rewind,
+    inviteReady, summaryOf, endingFor, fees, readCost, moodFor, eventPreview, previewDelta
   };
   if (commonJS) module.exports = api;
   else root.ReviewerEngine = api;

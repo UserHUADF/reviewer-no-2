@@ -10,7 +10,7 @@ test('离线文件由当前源码生成，所有脚本与游戏媒体都已嵌�
   const html = build();
   assert.equal(fs.readFileSync(path.join(root,'dist/reviewer-no-2.html'),'utf8').replace(/\r\n/g,'\n'), html);
   assert.doesNotMatch(html, /<script\s+src=|<link rel="stylesheet"|(?:url\(|new Audio\()['"](?:assets|https?):?/i);
-  for (const [mime,count] of [['image/webp',3],['audio/wav',3],['font/woff',1],['image/svg+xml',2]]) {
+  for (const [mime,count] of [['image/webp',6],['audio/wav',3],['font/woff',1],['image/svg+xml',2]]) {
     assert.equal(html.split('data:' + mime + ';base64,').length - 1,count);
   }
   assert.ok(html.includes('SIL OPEN FONT LICENSE'));

@@ -22,7 +22,7 @@ function build() {
       return '';
     })
     .replace('</body>', () => scripts.join('\n') + '\n</body>')
-    .replace('<link rel="stylesheet" href="style.css">', () => '<style>\n' + read('style.css') + '\n</style>')
+    .replace(/<link rel="stylesheet" href="((?:style|events)\.css)">/g, (_tag, file) => '<style>\n' + read(file) + '\n</style>')
     .replace(/assets\/[a-z0-9-]+\.(?:webp|svg|woff|wav)/g, uri)
     .replace('</head>', () => '<!-- Noto Serif SC (subset)\n' + read('assets/OFL.txt').replace(/--+/g,'—') + '\n-->\n</head>');
   if (!scripts.length || /(?:href|src)="(?:src|assets)\/|url\("assets\/|Audio\('assets\//.test(html)) throw new Error('资源未完全打包');

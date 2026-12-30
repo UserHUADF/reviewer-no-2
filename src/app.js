@@ -4,13 +4,15 @@
   const S = window.ReviewerStorage;
   const V = window.ReviewerView;
   document.documentElement.style.setProperty('--portraits','url("' + window.ReviewerPortraits + '")');
+  document.documentElement.style.setProperty('--moods','url("' + window.ReviewerMoods + '")');
   const app = document.getElementById('app');
   const modal = document.getElementById('dialog');
   const toast = document.getElementById('toast');
   const loaded = S.load();
   const data = loaded.data;
-  let state = E.play(data.issue, data.actions);
+  let state = E.play(data.issue, data.actions, data.legacySteps);
   let noticeTimer, bubbleTimer;
+  let pendingSave, parentDialog;
   let warned = loaded.unavailable;
   let newsIndex = (data.issue - 1) % V.news.length;
   let catIndex = 0;
@@ -56,6 +58,19 @@
   }
 
   function show(name, key) {
+    if (name !== 'restore') pendingSave = null;
+    // 返回长图鉴或记录时，把滚动位置、展开项和键盘焦点也还给玩家。
+    if (modal.open && parentDialog?.page === name) {
+      modal.dataset.page = name;
+      modal.replaceChildren(...parentDialog.nodes);
+      modal.querySelector('.dialog-body').scrollTop = parentDialog.scroll;
+      parentDialog.focus?.focus({preventScroll:true});
+      parentDialog = null;
+      return;
+    }
+    parentDialog = modal.open && ['detail','memory','rewind'].includes(name) ?
+      {page:modal.dataset.page, nodes:[...modal.children], focus:document.activeElement,
+        scroll:modal.querySelector('.dialog-body').scrollTop} : null;
     modal.dataset.page = name;
     modal.innerHTML = V.dialog(name, state, data, key);
     if (!modal.open) modal.showModal();
@@ -74,8 +89,42 @@
   }
 
   modal.addEventListener('close', () => {
-    if (!modal.open) modal.replaceChildren();
+    if (!modal.open) {
+      modal.replaceChildren();
+      parentDialog = pendingSave = null;
+    }
   });
+
+  modal.addEventListener('change', async event => {
+    const input = event.target;
+    if (input.id !== 'save-file' || !input.files.length) return;
+    const file = input.files[0];
+    input.value = '';
+    try {
+      if (file.size > S.BACKUP_LIMIT) throw new Error('文件过大');
+      const parsed = S.fromPortable(await file.text());
+      if (!modal.open || !input.isConnected) return;
+      pendingSave = parsed;
+      show('restore',parsed);
+    } catch {
+      if (!modal.open || !input.isConnected) return;
+      const error = modal.querySelector('.file-error');
+      error.textContent = '读不到有效进度。请使用《审稿人二号》导出的 JSON 存档，当前进度没有改变。';
+      error.hidden = false;
+    }
+  });
+
+  function restore() {
+    if (!pendingSave) return;
+    Object.assign(data,S.combine(data,pendingSave));
+    pendingSave = null;
+    state = E.play(data.issue,data.actions,data.legacySteps);
+    newsIndex = (data.issue-1) % V.news.length;
+    hide();
+    render();
+    message('已导入第 ' + data.issue + ' 期进度，收藏已合并。');
+    persist();
+  }
 
   function begin(fresh = false) {
     hide();
@@ -83,6 +132,7 @@
       data.issue = (data.issue % 999999) + 1;
       data.draft = S.blankDraft();
       data.actions = [];
+      data.legacySteps = 0;
       state = E.play(data.issue);
       newsIndex = (data.issue - 1) % V.news.length;
     }
@@ -93,23 +143,34 @@
     sound('paper');
   }
 
+  function rewind(step) {
+    const branch = E.rewind(data.issue, data.actions, step, data.legacySteps);
+    hide();
+    Object.assign(data, branch, { cover:false });
+    state = E.play(data.issue, data.actions, data.legacySteps);
+    persist();
+    render();
+    sound('paper');
+    message('已回到这一步。之前解锁的结局和遭遇都在。');
+  }
+
   function move(command) {
     const actions = [...data.actions, command];
-    const next = E.play(data.issue, actions);
+    const next = E.play(data.issue, actions, data.legacySteps);
     const same = next.phase === state.phase && next.id === state.id;
     const writing = same && app.querySelector('.note')?.open;
     hide();
     state = next;
     data.actions = actions;
     if (!same) data.draft = S.blankDraft();
-    if (state.ending && !data.unlocked.includes(state.ending)) data.unlocked.push(state.ending);
+    S.remember(data, state);
     persist();
     render(!same);
     if (writing) app.querySelector('.note').open = true;
     if (command.type === 'submit') sound('stamp');
-    else if (['invite','end','revision'].includes(state.phase) && !same) sound('bell');
+    else if (['invite','end','revision','encounter'].includes(state.phase) && !same) sound('bell');
     else sound('paper');
-    if (command.type === 'rest') message('咖啡已续杯，当前工作量 ' + state.stats.work + '。');
+    if (command.type === 'rest') message(E.breaks[command.kind].quote, 3200);
     if (command.type === 'read') {
       const revealed = app.querySelector('.attachment');
       revealed.tabIndex = -1;
@@ -128,7 +189,7 @@
     }
     const status = V.draftStatus(state, draft);
     document.getElementById('selected-count').textContent = draft.comments.length + ' / 2';
-    document.getElementById('cost').textContent = status.cost ? '工作量 +' + status.cost : '';
+    document.getElementById('cost').textContent = status.costText;
     const hint = document.getElementById('submit-hint');
     hint.textContent = status.hint;
     hint.classList.toggle('warning', Boolean(status.overload));
@@ -206,16 +267,25 @@
       case 'read': case 'next': case 'open': case 'leave': move({ type: action }); break;
       case 'submit': submit(); break;
       case 'confirm-submit': submit(true); break;
-      case 'confirm-rest': move({ type: 'rest' }); break;
+      case 'confirm-rest': move({ type: 'rest', kind:key }); break;
+      case 'choose': move({ type:'choose', event:state.event.id, option:key }); break;
+      case 'pick-file': modal.querySelector('#save-file').click(); break;
+      case 'confirm-restore': restore(); break;
+      case 'confirm-rewind': rewind(Number(key)); break;
       case 'new':
         if (state.phase === 'end') begin(true);
         else show('new');
         break;
       case 'confirm-new': begin(true); break;
-      case 'settings': case 'guide': case 'journal': case 'album':
+      case 'backup': case 'settings': case 'guide': case 'journal': case 'album':
+      case 'moods': case 'rewind': case 'collection': case 'memory':
       case 'detail': case 'original': case 'rest': case 'card':
         show(action, key); break;
     }
+  });
+
+  modal.addEventListener('input', e => {
+    if (e.target.id === 'mood-position') V.updateChart(state,e.target);
   });
 
   app.addEventListener('input', e => {
@@ -232,11 +302,17 @@
       if (e.target.closest('button,summary')) return;
       e.preventDefault();
       if (data.cover) begin(data.started && state.phase === 'end');
-      else if (state.phase === 'receipt') move({ type:'next' });
+      else if (state.phase === 'receipt' || state.phase === 'outcome') move({ type:'next' });
       else if (E.allowed(state).length) submit();
       return;
     }
-    if (data.cover || !E.allowed(state).length) return;
+    if (data.cover) return;
+    if (state.phase === 'encounter' && /^[123]$/.test(e.key)) {
+      e.preventDefault();
+      app.querySelectorAll('[data-do="choose"]')[Number(e.key)-1].click();
+      return;
+    }
+    if (!E.allowed(state).length) return;
     const digit = '1234'.indexOf(e.key);
     const letter = 'asdf'.indexOf(e.key.toLowerCase());
     const btn = digit >= 0 ? app.querySelectorAll('[data-do="comment"]')[digit] :
@@ -248,7 +324,9 @@
     }
   });
 
+  if (loaded.migrated) persist();
   render(false);
   if (warned) message('浏览器未开放存储，关闭页面后进度将丢失。', 4600);
   else if (loaded.recovered) message('存档异常，已恢复可读取的进度。', 4000);
+  else if (loaded.migrated) message('旧进度和图鉴已接续。心情从 60 开始，过去的评分不变。', 4800);
 })();

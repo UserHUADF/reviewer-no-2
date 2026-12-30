@@ -2,13 +2,16 @@
 
 ## 插画
 
-使用内置 ImageGen 生成了三张 1254 × 1254 原画。封面黑猫也是结局组图的角色参考。发布资源使用 WebP 编码。游戏按下表在本地加载。
+两版共使用内置 ImageGen 生成六张原画，其中五张为正方形组图或封面，一张为横向组图。封面黑猫也是后续角色的参考。发布插画使用 WebP 编码，游戏按下表在本地加载。
 
 | 资源 | 内容与用法 |
 | --- | --- |
 | [cover.webp](../assets/cover.webp) | 封面的黑猫审稿人 |
 | [figures.webp](../assets/figures.webp) | 4 × 4 稿件配图，顺序对应 `src/papers.js` |
 | [portraits.js](../assets/portraits.js) | 3 × 3 结局和信件插画，WebP 以数据网址保存在脚本内，供图鉴和离线结局卡共用。裁切坐标见 `src/view.js` |
+| [stories.webp](../assets/stories.webp) | 第二版的 6 次初遇和 6 种后续，4 列 × 3 行，1448 × 1086 |
+| [incidents.webp](../assets/incidents.webp) | 第二版的 9 种插曲，3 × 3，1254 × 1254 |
+| [moods.js](../assets/moods.js) | 第二版的 3 张黑猫表情、4 幅结局和 2 种休息插图，3 × 3，1254 × 1254，供页面和离线结局卡共用 |
 | [favicon.svg](../assets/favicon.svg)、[grain.svg](../assets/grain.svg) | 本地矢量图标和纸张纹理 |
 
 ## 字体
@@ -25,7 +28,7 @@
 
 ## 插画生成提示词
 
-以下为内置 ImageGen 使用的最终提示词。第二张引用第一张封面，另外两张从文字生成。
+以下为内置 ImageGen 使用的最终提示词。封面和稿件插图从文字生成。结局与来信、第二版的遭遇和表情等沿用黑猫的角色参考。
 
 ### 封面
 
@@ -54,4 +57,34 @@ Row 2: 5 a red mug with steaming hot coffee and two beans, 6 a twin-bell alarm c
 Row 3: 9 whole striped watermelon next to a cut red watermelon wedge, 10 a smartphone with two overlapping message bubbles, 11 a cheeky pigeon with a little piece of bread, 12 a retro electric desk fan blowing wind.
 Row 4: 13 a cratered full moon behind wisps of red cloud, 14 a slice of red strawberry cream cake on a plate, 15 a round fishbowl containing a single red goldfish, 16 a staircase with a red handrail.
 Make sure each icon sits perfectly in the center of its 1/16 of the sheet with substantial clear white space to the left, right, above and below. No grid lines. Square artboard.
+```
+
+### 初遇与后续
+
+```text
+Use case: illustration-story. The reference is ONLY for the character and the style of printing. Create a new landscape 4:3 aspect ratio SPRITE SHEET of twelve separate funny editorial pen-and-ink spot illustrations for a satirical game about being a reviewer at an academic journal. A precisely aligned invisible grid of FOUR EQUAL COLUMNS by THREE EQUAL ROWS of 12 square cells. Each of twelve drawings occupies about 76% of its own cell, compact and centered with unprinted white margins of at least 10% ON EVERY SIDE of its imaginary cell so no drawing touches its neighbors. Solid pure WHITE #ffffff background, NO visible lines of the grid. NO labels, no letters, no words, no numbers, no typography or speech balloons. Each illustration is a different moment with the original spectacled black tuxedo cat reviewer, whiskers and white muzzle, red necktie and round black spectacles. Witty lively linocut illustration in scratchy etched black ink and flat spot vermilion-red only. Emphasize character expressions and clearly identifiable props. Absolutely no background color, no disks.
+Top row four scenes from left: (1) smaller orange tabby kitten popping out of a slotted red wooden postbox, the black reviewer cat peers at it in surprise. (2) reviewer cat hesitantly leaning towards an old desk microphone offered by a little pigeon with headphones. (3) the cat struggling to pull a long wrinkled paper out of a jammed photocopier. (4) cat studying by the light of a small red desk lamp, everything else is white.
+Second row four scenes from left: (5) cat sniffs a letter in an envelope with an unusual red wax seal. (6) cat opens a red lunchbox with a boiled egg and fish inside, question mark above head. (7) tiny orange tabby kitten sleeping in paper in a cardboard box in front of black cat who stamps a little red paw print. (8) black cat now happily hosting a show on vintage campus radio with red headphones and microphone and a little pigeon assistant.
+Bottom row four scenes from left: (9) cat proudly holding up a little folded newspaper with a red fish picture, above a stack of fresh papers. (10) cat and an earnest little round gray student mouse sharing the light of the red desk lamp and reading notes together. (11) cheerful postman pigeon in a red cap handing cat a red-striped envelope. (12) black cat sharing steaming red bowls of noodle soup at a picnic table with a tiny gray mouse.
+Make each compact scene clearly different and readable, no overflow across cells. Maximal visual quality for a professional retro newspaper comic. No airbrushing, no 3D, no frames or borders, nothing cut off.
+```
+
+### 编辑部插曲
+
+```text
+Use case illustration-story. Create a new SQUARE 3 by 3 sprite sheet with nine NEW self-contained funny spot scenes for a satirical peer review game. Use the reference ONLY to match its protagonist, the academic black tuxedo cat with white muzzle, pointed furry ears, round black glasses, red necktie, and its classic scratchy linocut style. Inked in deep black and a limited spot ink of bright vermilion red on a pure solid WHITE #fff background. Precise three columns and three rows of equal invisible square cells. Each scene must form a single compact vignette centered on the center of its imaginary square cell, occupying 75-80% of it, with very generous totally white margins on every side. Essential that NO object touches a neighboring cell. Leave clear uninterrupted white space between them. No visible grid, no panels, NO words text or numbers ANYWHERE. No red disk backgrounds.
+Row one left: A smug black cat reviewer looks at a framed mirror in which he sees himself wearing a large red crown. Center: the cat perplexed by a crazy contraption, a mechanical hand tickling a watermelon with a feather, whimsical. Right: head drooping, cat watches a small red raincloud over a crumpled paper, his whiskers dripping.
+Row two left: the cat juggling a big red alarm clock and a heap of loose manuscripts, racing the deadline. Center: the cat surprised at an enormous bouquet of red roses made out of paper. Right: disgruntled cat in an aviator cap surrounded by three paper airplanes each with one bright red cross on it.
+Row three left: a large endless accordion-folded letter unrolls at the feet of a flabbergasted black cat. Center: the reviewer with a magnifying glass inspecting files pulled from a red filing cabinet. Right: two cats, our black reviewer and a gray reviewer, argue over one paper, with a red check mark and a red X above them.
+Expressive, delightful, highly readable subjects. Perfect loose natural hatching and halftone accents like the reference, pure white empty gaps. 9 separate illustrations exactly in a perfect 3 by 3 grid. Keep each isolated. No readable letters, no frames, no watermarks, no type.
+```
+
+### 心情、休息与新结局
+
+```text
+Use case: illustration-story. Art for the second edition of a Chinese comic game about peer review. Use the attached illustration ONLY for character and print-style reference. Produce one SQUARE 3 by 3 sprite sheet of nine distinct new isolated book illustrations, on a perfectly white #fff background. EXACTLY THREE ROWS AND THREE COLUMNS OF EQUAL SQUARE CELLS. No visible borders, dividers, letters, labels or text anywhere. Each drawing is centered in one ninth of the sheet, at the center of each imaginary cell. Allow unprinted white margins of 10% of the cell on all sides. Nine separate clean, readable silhouettes, no objects touching across cells. NO backdrop, no red disks. Art style: reference's witty black ink linocut with sharp scratchy hatching, clever use of vermilion red, bright white highlights. Keep the same expressive fluffy black tuxedo cat reviewer, small white muzzle, red necktie, thin round black glasses, distinctly black forehead. Match character and printing, NOT the poses or composition. Each face is large and clear.
+TOP ROW THREE HEAD PORTRAITS showing different emotional states. The portraits should read even at small size. Left: exhausted frustrated cat, downcast eyes, ears flat, a small messy red scribble cloud over his head. Center: neutral and attentive, typical dry slightly unimpressed cat in round glasses. Right: radiant delighted cat smiling with eyes closed, red blush, tiny red sparkles.
+MIDDLE ROW THREE full, charming ending portraits. Left: black reviewer cat hugging an even smaller striped orange-and-ivory kitten wearing a little red bow, the two happily reviewing a paper together. Center: black reviewer wears big bright red studio headphones, leaning toward a chunky vintage broadcast microphone, stars. Right: the reviewer peacefully whistling and riding a small red vintage bike home, sunlight and a few leaves, simple compact side view.
+BOTTOM ROW THREE more vignettes. Left: grouchy reviewer sitting with arms folded, a thundercloud and bright red jagged lightning over his head, a broken red pencil on the ground. Center: reviewer holding a large steaming red cup with both paws and smelling the coffee, eyes closed. Right: reviewer curled up asleep on a red cushion with a little book covering his eyes.
+Pure white margins between all the images. No rectangular crops, no background shadow, no text, no tables, no frames, no signatures. Equal cell spacing and clean white space between subjects is vital for the game's layout.
 ```

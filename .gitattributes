@@ -6,3 +6,4 @@
 *.png binary
 dist/*.html linguist-generated=true
 assets/portraits.js linguist-generated=true
+assets/moods.js linguist-generated=true
